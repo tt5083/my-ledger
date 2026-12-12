@@ -241,6 +241,28 @@
     .amount-wrap input { padding-left: 52px; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     textarea { min-height: 82px; resize: vertical; }
+    .tx-thumb {
+      width: 44px; height: 44px; padding: 0; overflow: hidden; border-radius: 14px;
+      border: 1px solid var(--line); background: var(--surface); position: relative;
+    }
+    .tx-thumb img { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .tx-thumb::after {
+      content: "🔍"; position: absolute; right: 2px; bottom: 2px; font-size: 10px; line-height: 1;
+      padding: 2px; border-radius: 6px; background: rgba(10, 30, 27, .55);
+    }
+    .photo-box {
+      border: 1.5px dashed var(--line); border-radius: 16px; background: var(--surface-2);
+      padding: 14px; text-align: center;
+    }
+    .photo-box.has-photo { border-style: solid; padding: 10px; }
+    .photo-empty-icon { font-size: 30px; line-height: 1.2; }
+    .photo-empty-text { margin: 4px 0 12px; color: var(--muted); font-size: 13px; }
+    .photo-preview { display: block; width: 100%; max-height: 240px; object-fit: contain; border-radius: 12px; background: #101816; }
+    .photo-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+    .photo-actions .btn { min-height: 42px; }
+    .btn.danger-outline { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+    .photo-viewer-img { display: block; width: 100%; max-height: 68dvh; object-fit: contain; border-radius: 14px; background: #101816; }
+    .photo-caption { margin: 12px 2px 0; color: var(--muted); font-size: 14px; }
     .dialog-actions { display: grid; grid-template-columns: 1fr 1.35fr; gap: 10px; margin-top: 20px; }
     .dialog-actions .btn { min-height: 50px; }
     .confirm-text { color: var(--muted); margin: 0; }
@@ -270,7 +292,7 @@
       .today-btn { padding-inline: 11px; }
       .two-col { grid-template-columns: 1fr; }
       .tx { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; padding: 12px 11px; }
-      .tx-icon { width: 40px; height: 40px; }
+      .tx-icon, .tx-thumb { width: 40px; height: 40px; }
       .tx-amount { font-size: 15px; }
       .dialog-body { padding: 19px 16px; }
     }
@@ -327,7 +349,7 @@
         <section class="notice" aria-label="備份提醒">
           <div class="notice-icon" aria-hidden="true">⚠️</div>
           <div>
-            <p><strong>請定期匯出 JSON 備份</strong>資料只存在這台裝置的瀏覽器裡；清除瀏覽器網站資料、換手機或換瀏覽器，都可能讓紀錄消失。</p>
+            <p><strong>請定期匯出 JSON 備份</strong>資料與收據照片只存在這台裝置的瀏覽器裡；清除瀏覽器網站資料、換手機或換瀏覽器，都可能讓紀錄與照片消失。備份會包含照片，檔案會比較大。</p>
             <button class="btn small" id="quickBackup" type="button">立即匯出備份</button>
           </div>
         </section>
@@ -370,7 +392,7 @@
           <div class="section-head">
             <div>
               <h2>備份與匯出</h2>
-              <p class="section-note">CSV 適合試算表；JSON 可完整還原紀錄與預算</p>
+              <p class="section-note">CSV 適合試算表；JSON 可完整還原紀錄、預算與收據照片</p>
             </div>
           </div>
           <div class="data-actions">
@@ -380,7 +402,7 @@
             </button>
             <button class="data-action" id="exportJson" type="button">
               <span class="da-icon" aria-hidden="true">⬇</span>
-              <span><strong>匯出 JSON 備份</strong><span>保存全部紀錄、預算與設定</span></span>
+              <span><strong>匯出 JSON 備份</strong><span>保存全部紀錄、預算與收據照片（檔案較大）</span></span>
             </button>
             <button class="data-action" id="importJsonBtn" type="button">
               <span class="da-icon" aria-hidden="true">⬆</span>
@@ -445,6 +467,12 @@
             <textarea id="noteInput" name="note" maxlength="200" placeholder="例如：午餐、電費、薪資入帳"></textarea>
             <div class="hint">最多 200 字，可留空。</div>
           </div>
+          <div class="field">
+            <label id="photoLabel">收據照片（選填）</label>
+            <div class="photo-box" id="photoBox" aria-labelledby="photoLabel"></div>
+            <input class="sr-only" id="photoInput" type="file" accept="image/*" aria-label="拍照或選擇收據照片" />
+            <div class="hint">手機可直接拍照或從相簿選取。照片會先壓縮縮小，只存在這台裝置，不會上傳。</div>
+          </div>
         </div>
 
         <div class="dialog-actions">
@@ -496,6 +524,21 @@
     </div>
   </dialog>
 
+  <dialog id="photoDialog" aria-labelledby="photoDialogTitle">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <h2 id="photoDialogTitle">收據照片</h2>
+        <button class="close-btn" type="button" data-close aria-label="關閉">×</button>
+      </div>
+      <img class="photo-viewer-img" id="photoViewerImg" alt="收據照片大圖" />
+      <p class="photo-caption" id="photoCaption"></p>
+      <div class="dialog-actions">
+        <button class="btn" type="button" data-close>關閉</button>
+        <a class="btn primary" id="photoDownload" href="#" download="收據照片.jpg">下載照片</a>
+      </div>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -530,6 +573,8 @@
       var searchText = "";
       var editingId = null;
       var formType = "expense";
+      var formPhoto = null;
+      var photoProcessing = false;
       var pendingConfirm = null;
       var toastTimer = null;
 
@@ -555,6 +600,13 @@
         categoryInput: document.getElementById("categoryInput"),
         paymentInput: document.getElementById("paymentInput"),
         noteInput: document.getElementById("noteInput"),
+        photoBox: document.getElementById("photoBox"),
+        photoInput: document.getElementById("photoInput"),
+        saveTx: document.getElementById("saveTx"),
+        photoDialog: document.getElementById("photoDialog"),
+        photoViewerImg: document.getElementById("photoViewerImg"),
+        photoCaption: document.getElementById("photoCaption"),
+        photoDownload: document.getElementById("photoDownload"),
         budgetDialog: document.getElementById("budgetDialog"),
         budgetForm: document.getElementById("budgetForm"),
         budgetInput: document.getElementById("budgetInput"),
@@ -568,7 +620,14 @@
       };
 
       function defaultState() {
-        return { version: 1, transactions: [], budget: 0, lastBackupAt: null };
+        return { version: 2, transactions: [], budget: 0, lastBackupAt: null };
+      }
+
+      function sanitizePhoto(value) {
+        if (typeof value !== "string") return null;
+        if (value.length > 2500000) return null;
+        if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return null;
+        return value;
       }
 
       function loadState() {
@@ -610,6 +669,7 @@
           category: category,
           payment: payment,
           note: typeof item.note === "string" ? item.note.slice(0, 200) : "",
+          photo: sanitizePhoto(item.photo),
           createdAt: typeof item.createdAt === "string" ? item.createdAt : new Date().toISOString(),
           updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : new Date().toISOString()
         };
@@ -620,7 +680,7 @@
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           return true;
         } catch (err) {
-          showToast("無法寫入瀏覽器儲存空間，請先匯出備份");
+          showToast("裝置儲存空間不足，無法保存。請先匯出 JSON 備份，再刪除部分舊紀錄或照片後重試");
           return false;
         }
       }
@@ -817,9 +877,12 @@
       function txHtml(tx) {
         var meta = categoryMeta(tx.type, tx.category);
         var title = tx.note ? tx.note : tx.category;
-        var detail = tx.category + "・" + tx.payment + (tx.note ? "" : "");
+        var detail = tx.category + "・" + tx.payment + (tx.photo ? "・📷 收據" : "");
+        var iconHtml = tx.photo
+          ? '<button type="button" class="tx-thumb" data-photo="' + escapeHtml(tx.id) + '" aria-label="查看收據照片大圖" title="查看收據照片"><img src="' + tx.photo + '" alt="" loading="lazy" /></button>'
+          : '<div class="tx-icon" aria-hidden="true">' + meta.icon + '</div>';
         return '<article class="tx" style="--c:' + meta.color + '">' +
-          '<div class="tx-icon" aria-hidden="true">' + meta.icon + '</div>' +
+          iconHtml +
           '<div class="tx-main">' +
             '<div class="tx-title"><span>' + escapeHtml(title) + '</span><span class="type-badge ' + tx.type + '">' + (tx.type === "income" ? "收入" : "支出") + '</span></div>' +
             '<div class="tx-meta">' + escapeHtml(detail) + '</div>' +
@@ -834,9 +897,19 @@
         '</article>';
       }
 
+      function storageNote() {
+        var photoCount = state.transactions.filter(function (tx) { return !!tx.photo; }).length;
+        var bytes = 0;
+        try { bytes = JSON.stringify(state).length; } catch (err) { bytes = 0; }
+        var size = bytes >= 1048576
+          ? (bytes / 1048576).toFixed(1) + " MB"
+          : Math.max(1, Math.round(bytes / 1024)) + " KB";
+        return " 目前本機資料約 " + size + "，含 " + photoCount + " 張收據照片。";
+      }
+
       function renderBackupState() {
         if (!state.lastBackupAt) {
-          els.backupState.textContent = "尚未匯出 JSON 備份。建議記帳後定期備份到檔案、雲端硬碟或電腦。";
+          els.backupState.textContent = "尚未匯出 JSON 備份。建議記帳後定期備份到檔案、雲端硬碟或電腦。" + storageNote();
           return;
         }
         var d = new Date(state.lastBackupAt);
@@ -848,7 +921,7 @@
           year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"
         }).format(d);
         var days = Math.floor((Date.now() - d.getTime()) / 86400000);
-        els.backupState.textContent = "上次 JSON 備份：" + text + (days >= 30 ? "（已超過 30 天，建議重新備份）" : "");
+        els.backupState.textContent = "上次 JSON 備份：" + text + (days >= 30 ? "（已超過 30 天，建議重新備份）" : "") + storageNote();
       }
 
       function fillCategoryOptions(selected) {
@@ -873,6 +946,107 @@
         fillCategoryOptions(keepCategory);
       }
 
+      function renderPhotoField() {
+        els.photoBox.classList.toggle("has-photo", !!formPhoto);
+        if (photoProcessing) {
+          els.photoBox.innerHTML =
+            '<div class="photo-empty-icon" aria-hidden="true">⏳</div>' +
+            '<p class="photo-empty-text">正在壓縮照片，請稍候…</p>';
+        } else if (formPhoto) {
+          els.photoBox.innerHTML =
+            '<img class="photo-preview" src="' + formPhoto + '" alt="收據照片預覽" />' +
+            '<div class="photo-actions">' +
+              '<button class="btn small" type="button" data-photo-pick>📷 更換照片</button>' +
+              '<button class="btn small danger-outline" type="button" data-photo-remove>移除照片</button>' +
+            '</div>';
+        } else {
+          els.photoBox.innerHTML =
+            '<div class="photo-empty-icon" aria-hidden="true">🧾</div>' +
+            '<p class="photo-empty-text">還沒有附上收據照片</p>' +
+            '<div class="photo-actions" style="margin-top:0">' +
+              '<button class="btn small primary" type="button" data-photo-pick>📷 拍照／上傳照片</button>' +
+            '</div>';
+        }
+        els.saveTx.disabled = photoProcessing;
+        els.saveTx.textContent = photoProcessing ? "處理照片中…" : "儲存紀錄";
+      }
+
+      function compressPhoto(file) {
+        return loadPhotoBitmap(file).then(function (source) {
+          var width = source.width;
+          var height = source.height;
+          if (!width || !height) throw new Error("bad-image");
+          var attempts = [
+            { maxSide: 1280, quality: 0.72 },
+            { maxSide: 1024, quality: 0.62 },
+            { maxSide: 800, quality: 0.55 }
+          ];
+          var result = null;
+          for (var i = 0; i < attempts.length; i++) {
+            var scale = Math.min(1, attempts[i].maxSide / Math.max(width, height));
+            var canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(width * scale));
+            canvas.height = Math.max(1, Math.round(height * scale));
+            var ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(source.image, 0, 0, canvas.width, canvas.height);
+            result = canvas.toDataURL("image/jpeg", attempts[i].quality);
+            if (result.length <= 450000) break;
+          }
+          if (source.cleanup) source.cleanup();
+          if (!result || result.indexOf("data:image/jpeg") !== 0) throw new Error("bad-image");
+          return result;
+        });
+      }
+
+      function loadPhotoBitmap(file) {
+        if (window.createImageBitmap) {
+          var attempt = function (options) {
+            return options ? window.createImageBitmap(file, options) : window.createImageBitmap(file);
+          };
+          return attempt({ imageOrientation: "from-image" }).catch(function () {
+            return attempt(null);
+          }).then(function (bitmap) {
+            return {
+              image: bitmap,
+              width: bitmap.width,
+              height: bitmap.height,
+              cleanup: function () { if (bitmap.close) bitmap.close(); }
+            };
+          });
+        }
+        return new Promise(function (resolve, reject) {
+          var url = URL.createObjectURL(file);
+          var img = new Image();
+          img.onload = function () {
+            resolve({
+              image: img,
+              width: img.naturalWidth,
+              height: img.naturalHeight,
+              cleanup: function () { URL.revokeObjectURL(url); }
+            });
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(url);
+            reject(new Error("bad-image"));
+          };
+          img.src = url;
+        });
+      }
+
+      function openPhotoViewer(tx) {
+        if (!tx || !tx.photo) return;
+        els.photoViewerImg.src = tx.photo;
+        els.photoCaption.textContent =
+          tx.date + "・" + (tx.type === "income" ? "收入" : "支出") + " " + formatMoney(tx.amount) +
+          "・" + tx.category + "・" + tx.payment + (tx.note ? "・" + tx.note : "");
+        els.photoDownload.href = tx.photo;
+        els.photoDownload.setAttribute("download", "收據-" + tx.date + "-" + tx.category + ".jpg");
+        if (typeof els.photoDialog.showModal === "function") els.photoDialog.showModal();
+        else els.photoDialog.setAttribute("open", "");
+      }
+
       function openTxDialog(type, tx) {
         editingId = tx ? tx.id : null;
         setFormType(tx ? tx.type : type, tx ? tx.category : null);
@@ -880,6 +1054,10 @@
         els.dateInput.value = tx ? tx.date : defaultDateForSelectedMonth();
         fillPaymentOptions(tx ? tx.payment : "現金");
         els.noteInput.value = tx ? tx.note : "";
+        formPhoto = tx ? sanitizePhoto(tx.photo) : null;
+        photoProcessing = false;
+        els.photoInput.value = "";
+        renderPhotoField();
         if (typeof els.txDialog.showModal === "function") els.txDialog.showModal();
         else els.txDialog.setAttribute("open", "");
         window.setTimeout(function () { els.amountInput.focus(); els.amountInput.select(); }, 60);
@@ -942,11 +1120,11 @@
           showToast("目前沒有紀錄可匯出");
           return;
         }
-        var rows = [["日期", "類型", "金額", "分類", "付款方式", "備註"]];
+        var rows = [["日期", "類型", "金額", "分類", "付款方式", "備註", "收據照片"]];
         state.transactions.slice().sort(function (a, b) {
           return a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt));
         }).forEach(function (tx) {
-          rows.push([tx.date, tx.type === "income" ? "收入" : "支出", tx.amount, tx.category, tx.payment, tx.note]);
+          rows.push([tx.date, tx.type === "income" ? "收入" : "支出", tx.amount, tx.category, tx.payment, tx.note, tx.photo ? "有" : "無"]);
         });
         var csv = "\uFEFF" + rows.map(function (row) { return row.map(csvCell).join(","); }).join("\r\n");
         downloadFile("我的記帳-" + localDateString(new Date()) + ".csv", csv, "text/csv;charset=utf-8");
@@ -958,7 +1136,7 @@
         saveState();
         var payload = {
           app: "我的記帳",
-          version: 1,
+          version: 2,
           exportedAt: state.lastBackupAt,
           currency: "TWD",
           budget: state.budget,
@@ -988,16 +1166,18 @@
             return;
           }
           var skipped = rawCount - incoming.transactions.length;
+          var photoCount = incoming.transactions.filter(function (tx) { return !!tx.photo; }).length;
           openConfirm({
             title: "還原備份？",
-            text: "匯入後會覆蓋目前這台裝置上的全部紀錄與預算，無法復原。建議先匯出目前資料再還原。",
+            text: "匯入後會覆蓋目前這台裝置上的全部紀錄、預算與收據照片，無法復原。建議先匯出目前資料再還原。",
             detail:
               "備份檔案：<b>" + escapeHtml(file.name) + "</b><br>" +
-              "將匯入：<b>" + incoming.transactions.length + " 筆紀錄</b>" +
+              "將匯入：<b>" + incoming.transactions.length + " 筆紀錄</b>、<b>" + photoCount + " 張收據照片</b>" +
               (incoming.budget ? "、月預算 <b>" + formatMoney(incoming.budget) + "</b>" : "、未設定月預算") +
               (skipped > 0 ? "<br>有 " + skipped + " 筆格式不正確，將略過。" : ""),
             actionLabel: "覆蓋並還原",
             onConfirm: function () {
+              var previous = state;
               state = incoming;
               if (saveState()) {
                 searchText = "";
@@ -1007,7 +1187,10 @@
                   btn.classList.toggle("active", btn.getAttribute("data-filter") === "all");
                 });
                 render();
-                showToast("備份已還原");
+                showToast("備份已還原（含 " + photoCount + " 張收據照片）");
+              } else {
+                state = previous;
+                render();
               }
             }
           });
@@ -1034,8 +1217,49 @@
       els.typeExpense.addEventListener("click", function () { setFormType("expense"); });
       els.typeIncome.addEventListener("click", function () { setFormType("income"); });
 
+      els.photoBox.addEventListener("click", function (event) {
+        if (event.target.closest("[data-photo-pick]")) {
+          els.photoInput.click();
+        } else if (event.target.closest("[data-photo-remove]")) {
+          formPhoto = null;
+          els.photoInput.value = "";
+          renderPhotoField();
+          showToast("照片已移除，儲存後生效");
+        }
+      });
+
+      els.photoInput.addEventListener("change", function () {
+        var file = els.photoInput.files && els.photoInput.files[0];
+        els.photoInput.value = "";
+        if (!file) return;
+        if (file.type && file.type.indexOf("image/") !== 0) {
+          showToast("請選擇照片檔案");
+          return;
+        }
+        if (file.size > 30 * 1024 * 1024) {
+          showToast("照片檔案太大，請選 30 MB 以內的照片");
+          return;
+        }
+        photoProcessing = true;
+        renderPhotoField();
+        compressPhoto(file).then(function (dataUrl) {
+          formPhoto = dataUrl;
+          photoProcessing = false;
+          renderPhotoField();
+          showToast("收據照片已附上，記得儲存紀錄");
+        }).catch(function () {
+          photoProcessing = false;
+          renderPhotoField();
+          showToast("這張照片無法讀取，請改用 JPG 或 PNG 再試一次");
+        });
+      });
+
       els.txForm.addEventListener("submit", function (event) {
         event.preventDefault();
+        if (photoProcessing) {
+          showToast("照片還在處理中，請稍候");
+          return;
+        }
         var amount = roundMoney(Number(els.amountInput.value));
         var date = els.dateInput.value;
         if (!isFinite(amount) || amount <= 0) {
@@ -1056,8 +1280,11 @@
           category: els.categoryInput.value,
           payment: els.paymentInput.value,
           note: els.noteInput.value.trim().slice(0, 200),
+          photo: formPhoto,
           updatedAt: now
         };
+        var previousTransactions = state.transactions;
+        var previousMonth = selectedMonth;
         if (editingId) {
           var found = false;
           state.transactions = state.transactions.map(function (tx) {
@@ -1077,10 +1304,19 @@
           closeDialog(els.txDialog);
           render();
           showToast(editingId ? "紀錄已更新" : "紀錄已新增");
+        } else {
+          state.transactions = previousTransactions;
+          selectedMonth = previousMonth;
         }
       });
 
       els.transactionList.addEventListener("click", function (event) {
+        var photoBtn = event.target.closest("[data-photo]");
+        if (photoBtn) {
+          var photoTx = state.transactions.find(function (item) { return item.id === photoBtn.getAttribute("data-photo"); });
+          if (photoTx) openPhotoViewer(photoTx);
+          return;
+        }
         var editBtn = event.target.closest("[data-edit]");
         var deleteBtn = event.target.closest("[data-delete]");
         if (editBtn) {
@@ -1093,10 +1329,11 @@
           if (!target) return;
           openConfirm({
             title: "刪除這筆紀錄？",
-            text: "刪除後無法復原；如果只是金額或分類填錯，可以改用編輯。",
+            text: "刪除後無法復原" + (target.photo ? "，附上的收據照片也會一併刪除" : "") + "；如果只是金額或分類填錯，可以改用編輯。",
             detail: "<b>" + escapeHtml(target.note || target.category) + "</b><br>" +
               escapeHtml(target.date) + "・" + (target.type === "income" ? "收入" : "支出") + "・" + formatMoney(target.amount) +
-              "<br>" + escapeHtml(target.category) + "・" + escapeHtml(target.payment),
+              "<br>" + escapeHtml(target.category) + "・" + escapeHtml(target.payment) +
+              (target.photo ? "<br>📷 含 1 張收據照片，將一併刪除" : ""),
             actionLabel: "刪除紀錄",
             onConfirm: function () {
               state.transactions = state.transactions.filter(function (item) { return item.id !== target.id; });
@@ -1170,7 +1407,7 @@
         });
       });
 
-      [els.txDialog, els.budgetDialog, els.confirmDialog].forEach(function (dialog) {
+      [els.txDialog, els.budgetDialog, els.confirmDialog, els.photoDialog].forEach(function (dialog) {
         dialog.addEventListener("click", function (event) {
           if (event.target === dialog) {
             closeDialog(dialog);
