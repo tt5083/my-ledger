@@ -471,7 +471,7 @@
             <label id="photoLabel">收據照片（選填）</label>
             <div class="photo-box" id="photoBox" aria-labelledby="photoLabel"></div>
             <input class="sr-only" id="photoInput" type="file" accept="image/*" aria-label="拍照或選擇收據照片" />
-            <div class="hint">手機可直接拍照或從相簿選取。照片會先壓縮縮小，只存在這台裝置，不會上傳。</div>
+            <div class="hint">手機可直接拍照或從相簿選取。照片會先壓縮為 WebP 縮小（瀏覽器不支援時自動改用 JPEG），只存在這台裝置，不會上傳。</div>
           </div>
         </div>
 
@@ -971,19 +971,45 @@
         els.saveTx.textContent = photoProcessing ? "處理照片中…" : "儲存紀錄";
       }
 
+      function encodeCanvas(canvas, type, quality) {
+        // 回傳 { dataUrl, type }；type 是瀏覽器實際編出的格式，
+        // 不支援 WebP 編碼時（例如舊版 Safari）會回傳 PNG，呼叫端據此退回 JPEG。
+        if (typeof canvas.toBlob === "function") {
+          return new Promise(function (resolve, reject) {
+            canvas.toBlob(function (blob) {
+              if (!blob) { resolve(null); return; }
+              var reader = new FileReader();
+              reader.onload = function () {
+                resolve({ dataUrl: String(reader.result || ""), type: blob.type || "" });
+              };
+              reader.onerror = function () { reject(new Error("bad-image")); };
+              reader.readAsDataURL(blob);
+            }, type, quality);
+          });
+        }
+        var dataUrl = canvas.toDataURL(type, quality);
+        var match = /^data:([^;,]+)/.exec(dataUrl);
+        return Promise.resolve({ dataUrl: dataUrl, type: match ? match[1] : "" });
+      }
+
       function compressPhoto(file) {
         return loadPhotoBitmap(file).then(function (source) {
           var width = source.width;
           var height = source.height;
-          if (!width || !height) throw new Error("bad-image");
+          if (!width || !height) {
+            if (source.cleanup) source.cleanup();
+            throw new Error("bad-image");
+          }
+          // 優先 WebP（品質約 0.8）；檔案仍過大就依序縮小尺寸與品質。
+          // 瀏覽器不支援 WebP 編碼時改用 JPEG，避免退回 PNG 反而變大。
           var attempts = [
-            { maxSide: 1280, quality: 0.72 },
-            { maxSide: 1024, quality: 0.62 },
-            { maxSide: 800, quality: 0.55 }
+            { maxSide: 1280, webpQuality: 0.8, jpegQuality: 0.72 },
+            { maxSide: 1024, webpQuality: 0.72, jpegQuality: 0.62 },
+            { maxSide: 800, webpQuality: 0.62, jpegQuality: 0.55 }
           ];
-          var result = null;
-          for (var i = 0; i < attempts.length; i++) {
-            var scale = Math.min(1, attempts[i].maxSide / Math.max(width, height));
+          function tryAttempt(index, format) {
+            var attempt = attempts[index];
+            var scale = Math.min(1, attempt.maxSide / Math.max(width, height));
             var canvas = document.createElement("canvas");
             canvas.width = Math.max(1, Math.round(width * scale));
             canvas.height = Math.max(1, Math.round(height * scale));
@@ -991,12 +1017,28 @@
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(source.image, 0, 0, canvas.width, canvas.height);
-            result = canvas.toDataURL("image/jpeg", attempts[i].quality);
-            if (result.length <= 450000) break;
+            var quality = format === "image/webp" ? attempt.webpQuality : attempt.jpegQuality;
+            return encodeCanvas(canvas, format, quality).then(function (encoded) {
+              if (!encoded || encoded.type !== format) {
+                if (format === "image/webp") return tryAttempt(index, "image/jpeg");
+                throw new Error("bad-image");
+              }
+              if (encoded.dataUrl.length <= 450000 || index === attempts.length - 1) {
+                return encoded.dataUrl;
+              }
+              return tryAttempt(index + 1, format);
+            });
           }
-          if (source.cleanup) source.cleanup();
-          if (!result || result.indexOf("data:image/jpeg") !== 0) throw new Error("bad-image");
-          return result;
+          return tryAttempt(0, "image/webp").then(function (result) {
+            if (source.cleanup) source.cleanup();
+            if (!result || (result.indexOf("data:image/webp") !== 0 && result.indexOf("data:image/jpeg") !== 0)) {
+              throw new Error("bad-image");
+            }
+            return result;
+          }, function (err) {
+            if (source.cleanup) source.cleanup();
+            throw err;
+          });
         });
       }
 
@@ -1042,7 +1084,9 @@
           tx.date + "・" + (tx.type === "income" ? "收入" : "支出") + " " + formatMoney(tx.amount) +
           "・" + tx.category + "・" + tx.payment + (tx.note ? "・" + tx.note : "");
         els.photoDownload.href = tx.photo;
-        els.photoDownload.setAttribute("download", "收據-" + tx.date + "-" + tx.category + ".jpg");
+        var ext = tx.photo.indexOf("data:image/webp") === 0 ? "webp"
+          : tx.photo.indexOf("data:image/png") === 0 ? "png" : "jpg";
+        els.photoDownload.setAttribute("download", "收據-" + tx.date + "-" + tx.category + "." + ext);
         if (typeof els.photoDialog.showModal === "function") els.photoDialog.showModal();
         else els.photoDialog.setAttribute("open", "");
       }
