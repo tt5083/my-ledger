@@ -4,7 +4,7 @@
 const ACCESS_CODE = '請改成你自己的存取碼';
 
 const SHEETS = {
-  records: { name: '紀錄', headers: ['id','類型','金額','類別','項目','付款方式','日期','備註','對應支出類別','照片','建立時間'] },
+  records: { name: '紀錄', headers: ['id','類型','金額','類別','項目','付款方式','日期','備註','對應支出類別','照片','建立時間','收據'] },
   settings: { name: '設定', headers: ['鍵','值（JSON）'] },
   cards: { name: '卡費對帳', headers: ['月份','卡別','實際帳單金額','繳款日','已繳日期'] },
   recurring: { name: '固定收支', headers: ['id','類型','每月幾號','類別','項目','付款方式','金額','備註','啟用'] }
@@ -71,7 +71,8 @@ function loadAll_() {
   const records = rows_('records').filter(r => r[0]).map(r => ({
     id: String(r[0]), type: r[1], amount: Number(r[2]) || 0, category: r[3], item: r[4],
     payment: r[5], date: fmtDate_(r[6]), note: r[7], offsetCategory: r[8],
-    photo: r[9] || '', createdAt: r[10] instanceof Date ? r[10].toISOString() : String(r[10] || '')
+    photo: r[9] || '', createdAt: r[10] instanceof Date ? r[10].toISOString() : String(r[10] || ''),
+    receiptPhoto: r[11] || ''
   }));
   let settings = {};
   rows_('settings').forEach(r => {
@@ -101,7 +102,8 @@ function findRow_(key, id) {
 function upsertRecord_(r, mustExist) {
   if (!r.id) throw new Error('紀錄缺少 id');
   const row = [r.id, r.type, Number(r.amount) || 0, r.category || '', r.item || '', r.payment || '',
-    r.date || '', r.note || '', r.offsetCategory || '', r.photo || '', r.createdAt || new Date().toISOString()];
+    r.date || '', r.note || '', r.offsetCategory || '', r.photo || '', r.createdAt || new Date().toISOString(),
+    r.receiptPhoto || ''];
   const sh = sheet_('records');
   const at = findRow_('records', r.id);
   if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]);

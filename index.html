@@ -107,23 +107,34 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);outline:none;b
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
 /* photo */
-.photo-box{display:flex;align-items:center;gap:12px}
-.photo-thumb{width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--line);display:none}
+.photo-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.photo-fields{grid-template-columns:1fr}}
+.photo-field{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fbfdfb}
+.photo-field .flabel{margin-top:0}
+.photo-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.photo-thumb{width:72px;height:72px;border-radius:12px;object-fit:cover;border:1px solid var(--line);display:none;cursor:pointer}
 .photo-thumb.show{display:block}
 .file-btn{
-  display:inline-flex;align-items:center;gap:8px;border:1.5px dashed #a9c8a6;background:#fbfdfb;
+  display:inline-flex;align-items:center;gap:8px;border:1.5px dashed #a9c8a6;background:#fff;
   border-radius:12px;padding:10px 16px;font-weight:700;cursor:pointer;min-height:44px;color:var(--green-dark);
 }
 .file-btn svg{width:19px;height:19px}
 .file-btn input{display:none}
 /* records */
-.rec{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid #eef4ec}
+.rec{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid #eef4ec;flex-wrap:wrap}
 .rec:last-child{border-bottom:none}
 .rec .avatar{
   width:44px;height:44px;border-radius:13px;background:var(--green-soft);color:var(--green-dark);
   display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex:none;overflow:hidden;
 }
-.rec .avatar img{width:100%;height:100%;object-fit:cover;cursor:pointer}
+.rec-photos{flex-basis:100%;display:flex;gap:14px;padding-left:56px}
+@media(max-width:560px){.rec-photos{padding-left:0}}
+.rec-photo{margin:0;text-align:center}
+.rec-photo img{
+  width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--line);
+  display:block;cursor:pointer;background:var(--bg2);
+}
+.rec-photo figcaption{font-size:12px;font-weight:700;color:var(--muted);margin-top:4px}
 .rec .main{flex:1;min-width:0}
 .rec .t1{font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec .t2{color:var(--muted);font-size:12.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -219,8 +230,9 @@ nav.bottom{
 #toast.err{background:#7c271c}
 @media (prefers-reduced-motion:reduce){#toast,.bar i{transition:none}}
 /* photo lightbox */
-#lightbox{background:rgba(10,18,12,.92);align-items:center}
-#lightbox img{max-width:94vw;max-height:88dvh;border-radius:14px}
+#lightbox{background:rgba(10,18,12,.92);align-items:center;flex-direction:column;gap:10px}
+#lightbox img{max-width:94vw;max-height:84dvh;border-radius:14px}
+#lightboxCaption{color:#fff;font-weight:800;font-size:15px;margin:0}
 #lightbox .close-x{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:14px}
 .toggle-row{display:flex;align-items:center;gap:10px;padding:6px 0;font-weight:700}
 .toggle-row input{width:22px;height:22px;accent-color:var(--green)}
@@ -296,17 +308,34 @@ nav.bottom{
         </div>
       </div>
 
-      <label class="flabel">收據照片（選填）</label>
-      <div class="photo-box">
-        <img class="photo-thumb" id="photoPreview" alt="收據照片預覽">
-        <label class="file-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-          <span id="photoBtnText">拍照或選照片</span>
-          <input type="file" id="photoInput" accept="image/*">
-        </label>
-        <button type="button" class="btn plain small" id="photoRemove" style="display:none">移除照片</button>
+      <div style="height:16px"></div>
+      <div class="photo-fields">
+        <div class="photo-field">
+          <label class="flabel">照片（選填）</label>
+          <div class="photo-box">
+            <img class="photo-thumb" id="photoPreview" alt="照片預覽，點一下放大" data-photo-preview="照片">
+            <label class="file-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span id="photoBtnText">拍照或選照片</span>
+              <input type="file" id="photoInput" accept="image/*">
+            </label>
+            <button type="button" class="btn plain small" id="photoRemove" style="display:none">移除照片</button>
+          </div>
+        </div>
+        <div class="photo-field">
+          <label class="flabel">收據（選填）</label>
+          <div class="photo-box">
+            <img class="photo-thumb" id="receiptPreview" alt="收據預覽，點一下放大" data-photo-preview="收據">
+            <label class="file-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span id="receiptBtnText">拍照或選收據</span>
+              <input type="file" id="receiptInput" accept="image/*">
+            </label>
+            <button type="button" class="btn plain small" id="receiptRemove" style="display:none">移除收據</button>
+          </div>
+        </div>
       </div>
-      <p class="hint">照片會先壓縮（優先 WebP、最長邊 1280px）再儲存；同步模式下會上傳到你的 Google 雲端。</p>
+      <p class="hint">照片與收據各可放一張，互不影響。圖片會先壓縮（優先 WebP、最長邊 1280px）再儲存；同步模式下會上傳到你的 Google 雲端。</p>
 
       <div style="height:16px"></div>
       <button type="button" class="btn block" id="submitBtn">新增支出</button>
@@ -567,11 +596,12 @@ nav.bottom{
 </div>
 
 <!-- ===== 照片大圖 ===== -->
-<div class="overlay" id="lightbox" role="dialog" aria-label="收據照片">
-  <button type="button" class="icon-btn close-x" id="lightboxClose" aria-label="關閉照片">
+<div class="overlay" id="lightbox" role="dialog" aria-label="圖片大圖">
+  <button type="button" class="icon-btn close-x" id="lightboxClose" aria-label="關閉圖片">
     <svg viewBox="0 0 24 24" fill="none" stroke="#1f5c39" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
-  <img id="lightboxImg" alt="收據照片大圖">
+  <img id="lightboxImg" alt="圖片大圖">
+  <p id="lightboxCaption"></p>
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -667,8 +697,15 @@ function normalizeSettings(s){
 }
 function normalizeState(data){
   data = (data && typeof data === "object") ? data : {};
+  var records = Array.isArray(data.records) ? data.records : [];
+  records.forEach(function(r){
+    if (!r || typeof r !== "object") return;
+    if (typeof r.photo !== "string") r.photo = r.photo || "";
+    /* 舊資料沒有 receiptPhoto，補空字串相容 */
+    if (typeof r.receiptPhoto !== "string") r.receiptPhoto = r.receiptPhoto || "";
+  });
   return {
-    records: Array.isArray(data.records) ? data.records : [],
+    records: records,
     settings: normalizeSettings(data.settings),
     cards: Array.isArray(data.cards) ? data.cards : [],
     recurring: Array.isArray(data.recurring) ? data.recurring : []
@@ -767,14 +804,29 @@ function dispatch(action, payload){
   return sendChain;
 }
 /* 送出單一操作；__photoAdd/__photoUpdate 是本機內部操作：
-   先 uploadPhoto 拿 url，再送 addRecord/updateRecord */
+   照片（photo）與收據（receiptPhoto）只要是新拍的 dataUrl，
+   就各自先 uploadPhoto 換成 url，再送 addRecord/updateRecord（兩欄一起帶）。
+   直接改 op.payload：若第二張上傳失敗進佇列，第一張已換好的 url 不會重複上傳。 */
 function sendOp(op){
   if (op.action === "__photoAdd" || op.action === "__photoUpdate"){
-    var record = JSON.parse(JSON.stringify(op.payload));
-    return apiCall("uploadPhoto", {dataUrl: record.photo}).then(function(data){
-      record.photo = (data && data.url) || "";
-      var local = state.records.filter(function(r){ return r.id === record.id; })[0];
-      if (local){ local.photo = record.photo; persistLocal(); renderAll(); }
+    var record = op.payload;
+    var chain = Promise.resolve();
+    ["photo", "receiptPhoto"].forEach(function(field){
+      chain = chain.then(function(){
+        var value = record[field] || "";
+        if (value.indexOf("data:") !== 0) return null;
+        return apiCall("uploadPhoto", {dataUrl: value}).then(function(data){
+          record[field] = (data && data.url) || "";
+          var local = state.records.filter(function(r){ return r.id === record.id; })[0];
+          if (local){
+            local.photo = record.photo || "";
+            local.receiptPhoto = record.receiptPhoto || "";
+            persistLocal(); renderAll();
+          }
+        });
+      });
+    });
+    return chain.then(function(){
       return apiCall(op.action === "__photoAdd" ? "addRecord" : "updateRecord", record);
     });
   }
@@ -845,7 +897,7 @@ function processRecurring(){
       id: detId, type: rec.type, amount: Number(rec.amount) || 0,
       category: rec.category, item: rec.item || "", payment: rec.payment || "",
       date: ym + "-" + pad2(dueDay), note: rec.note || "", offsetCategory: "",
-      photo: "", createdAt: new Date().toISOString(), recurringKey: key
+      photo: "", receiptPhoto: "", createdAt: new Date().toISOString(), recurringKey: key
     };
     state.records.push(record);
     generated.push(key);
@@ -865,8 +917,10 @@ var formType = "expense";
 var formCategory = "";
 var formItem = "";
 var formPayment = "";
-var formPhoto = "";        /* url 或 dataUrl */
+var formPhoto = "";        /* 照片：url 或 dataUrl */
 var formPhotoIsNew = false;
+var formReceiptPhoto = ""; /* 收據：url 或 dataUrl */
+var formReceiptPhotoIsNew = false;
 var editingId = null;
 var editingRecurringId = null;
 var viewMonth = thisMonthStr();
@@ -944,24 +998,31 @@ function renderFormOptions(){
 
   renderPhotoPreview();
 }
-function renderPhotoPreview(){
-  var img = $("photoPreview");
-  if (formPhoto){
-    img.src = formPhoto;
+function renderOnePreview(imgId, removeId, btnTextId, value, emptyText, changeText){
+  var img = $(imgId);
+  if (value){
+    img.src = value;
     img.classList.add("show");
-    $("photoRemove").style.display = "inline-flex";
-    $("photoBtnText").textContent = "更換照片";
+    $(removeId).style.display = "inline-flex";
+    $(btnTextId).textContent = changeText;
   } else {
     img.removeAttribute("src");
     img.classList.remove("show");
-    $("photoRemove").style.display = "none";
-    $("photoBtnText").textContent = "拍照或選照片";
+    $(removeId).style.display = "none";
+    $(btnTextId).textContent = emptyText;
   }
+}
+function renderPhotoPreview(){
+  renderOnePreview("photoPreview", "photoRemove", "photoBtnText",
+    formPhoto, "拍照或選照片", "更換照片");
+  renderOnePreview("receiptPreview", "receiptRemove", "receiptBtnText",
+    formReceiptPhoto, "拍照或選收據", "更換收據");
 }
 function resetForm(keepType){
   editingId = null;
   if (!keepType) formType = "expense";
   formPhoto = ""; formPhotoIsNew = false;
+  formReceiptPhoto = ""; formReceiptPhotoIsNew = false;
   $("amountInput").value = "";
   $("noteInput").value = "";
   $("dateInput").value = todayStr();
@@ -979,6 +1040,8 @@ function startEditRecord(id){
   formPayment = r.payment || "";
   formPhoto = r.photo || "";
   formPhotoIsNew = false;
+  formReceiptPhoto = r.receiptPhoto || "";
+  formReceiptPhotoIsNew = false;
   renderFormOptions();
   $("amountInput").value = r.amount || "";
   $("dateInput").value = r.date || todayStr();
@@ -1030,9 +1093,18 @@ function recordRowHtml(r){
   var title = esc(r.category || "") + (r.item ? "・" + esc(r.item) : "");
   var meta = [r.date, r.payment, r.note].filter(Boolean).map(esc).join("　");
   if (r.type === "income" && r.offsetCategory) meta += (meta ? "　" : "") + "沖銷「" + esc(r.offsetCategory) + "」";
-  var avatar = r.photo
-    ? '<div class="avatar"><img src="' + esc(r.photo) + '" alt="收據照片" data-photo="' + esc(r.photo) + '"></div>'
-    : '<div class="avatar">' + esc(String(r.category || "帳").slice(0, 2)) + "</div>";
+  var avatar = '<div class="avatar">' + esc(String(r.category || "帳").slice(0, 2)) + "</div>";
+  /* 照片／收據縮圖獨立一行並排，不擠壓文字；點縮圖放大 */
+  var thumbs = "";
+  if (r.photo){
+    thumbs += '<figure class="rec-photo"><img src="' + esc(r.photo) + '" alt="照片縮圖，點一下放大" ' +
+      'data-photo="' + esc(r.photo) + '" data-photo-label="照片"><figcaption>照片</figcaption></figure>';
+  }
+  if (r.receiptPhoto){
+    thumbs += '<figure class="rec-photo"><img src="' + esc(r.receiptPhoto) + '" alt="收據縮圖，點一下放大" ' +
+      'data-photo="' + esc(r.receiptPhoto) + '" data-photo-label="收據"><figcaption>收據</figcaption></figure>';
+  }
+  var photosRow = thumbs ? '<div class="rec-photos">' + thumbs + "</div>" : "";
   var sign = r.type === "income" ? "+" : "−";
   return '<div class="rec">' + avatar +
     '<div class="main"><div class="t1">' + title + '</div><div class="t2">' + meta + "</div></div>" +
@@ -1040,7 +1112,7 @@ function recordRowHtml(r){
     '<div class="acts">' +
       '<button type="button" class="mini-btn" data-edit="' + esc(r.id) + '">編輯</button>' +
       '<button type="button" class="mini-btn del" data-del="' + esc(r.id) + '">刪除</button>' +
-    "</div></div>";
+    "</div>" + photosRow + "</div>";
 }
 function renderRecent(){
   var list = sortedRecords().slice(0, 10);
@@ -1430,24 +1502,31 @@ $("paymentChips").addEventListener("click", function(e){
   formPayment = btn.getAttribute("data-pay");
   renderFormOptions();
 });
-$("photoInput").addEventListener("change", function(e){
-  var file = e.target.files && e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  toast("照片壓縮中…");
-  compressPhoto(file).then(function(dataUrl){
-    formPhoto = dataUrl;
-    formPhotoIsNew = true;
-    renderPhotoPreview();
-    toast("照片已附上，送出時會一併儲存");
-  }).catch(function(err){
-    toast(err.message || "照片處理失敗", true);
+function bindImageField(inputId, removeId, label, setValue, clearValue){
+  $(inputId).addEventListener("change", function(e){
+    var file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    toast(label + "壓縮中…");
+    compressPhoto(file).then(function(dataUrl){
+      setValue(dataUrl);
+      renderPhotoPreview();
+      toast(label + "已附上，送出時會一併儲存");
+    }).catch(function(err){
+      toast(err.message || (label + "處理失敗"), true);
+    });
   });
-});
-$("photoRemove").addEventListener("click", function(){
-  formPhoto = ""; formPhotoIsNew = false;
-  renderPhotoPreview();
-});
+  $(removeId).addEventListener("click", function(){
+    clearValue();
+    renderPhotoPreview();
+  });
+}
+bindImageField("photoInput", "photoRemove", "照片",
+  function(v){ formPhoto = v; formPhotoIsNew = true; },
+  function(){ formPhoto = ""; formPhotoIsNew = false; });
+bindImageField("receiptInput", "receiptRemove", "收據",
+  function(v){ formReceiptPhoto = v; formReceiptPhotoIsNew = true; },
+  function(){ formReceiptPhoto = ""; formReceiptPhotoIsNew = false; });
 $("cancelEditBtn").addEventListener("click", function(){ resetForm(true); });
 
 $("submitBtn").addEventListener("click", function(){
@@ -1473,6 +1552,7 @@ $("submitBtn").addEventListener("click", function(){
     note: $("noteInput").value.trim(),
     offsetCategory: formType === "income" ? $("offsetSelect").value : "",
     photo: formPhoto || "",
+    receiptPhoto: formReceiptPhoto || "",
     createdAt: new Date().toISOString()
   };
   var isEdit = !!editingId;
@@ -1486,7 +1566,9 @@ $("submitBtn").addEventListener("click", function(){
   } else {
     state.records.push(record);
   }
-  var photoIsNewData = formPhotoIsNew && formPhoto.indexOf("data:") === 0;
+  var photoIsNewData =
+    (formPhotoIsNew && formPhoto.indexOf("data:") === 0) ||
+    (formReceiptPhotoIsNew && formReceiptPhoto.indexOf("data:") === 0);
   renderAll();
   resetForm(true);
   toast(isEdit ? "已更新這筆紀錄" : "已記下 " + money(amount));
@@ -1498,11 +1580,22 @@ $("submitBtn").addEventListener("click", function(){
 });
 
 /* 紀錄編輯／刪除／看照片（事件委派） */
+function openLightbox(src, label){
+  if (!src) return;
+  $("lightboxImg").src = src;
+  $("lightboxImg").alt = (label || "圖片") + "大圖";
+  $("lightboxCaption").textContent = label || "";
+  $("lightbox").classList.add("open");
+}
 document.addEventListener("click", function(e){
+  var preview = e.target.closest("[data-photo-preview]");
+  if (preview && preview.classList.contains("show")){
+    openLightbox(preview.src, preview.getAttribute("data-photo-preview"));
+    return;
+  }
   var img = e.target.closest("[data-photo]");
   if (img){
-    $("lightboxImg").src = img.getAttribute("data-photo");
-    $("lightbox").classList.add("open");
+    openLightbox(img.getAttribute("data-photo"), img.getAttribute("data-photo-label") || "");
     return;
   }
   var editBtn = e.target.closest("[data-edit]");
@@ -1858,11 +1951,14 @@ function csvCell(v){
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 $("exportCsvBtn").addEventListener("click", function(){
-  var rows = [["日期","類型","金額","類別","項目","付款方式","備註","對應支出類別","照片"]];
+  var rows = [["日期","類型","金額","類別","項目","付款方式","備註","對應支出類別","照片","收據"]];
+  function csvImage(v, label){
+    return v && v.indexOf("data:") === 0 ? "（本機" + label + "）" : (v || "");
+  }
   sortedRecords().slice().reverse().forEach(function(r){
     rows.push([r.date, r.type === "income" ? "收入" : "支出", r.amount, r.category, r.item,
       r.payment, r.note, r.offsetCategory || "",
-      r.photo && r.photo.indexOf("data:") === 0 ? "（本機照片）" : (r.photo || "")]);
+      csvImage(r.photo, "照片"), csvImage(r.receiptPhoto, "收據")]);
   });
   var csv = "﻿" + rows.map(function(row){ return row.map(csvCell).join(","); }).join("\r\n");
   downloadFile("記帳匯出_" + todayStr() + ".csv", csv, "text/csv;charset=utf-8");
