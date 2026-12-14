@@ -633,6 +633,77 @@ function shiftMonth(ym, delta){
   y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
   return y + "-" + pad2(m + 1);
 }
+/* 日期正規化：後端（Google 試算表）回傳的日期可能是
+   "2026-12-14"、ISO 字串，或 JS Date 字串
+   "Mon Dec 14 2026 08:00:00 GMT+0800 (台北標準時間)"。
+   一律解析成 yyyy-MM-dd 再顯示/排序/歸月份，避免原始字串外露與月份判斷錯誤。
+   時區以 Asia/Taipei（UTC+8）為準：
+   - 純日期與 Date 字串直接取寫明的年月日（本地日期），不做 UTC 轉換、不差一天；
+   - 帶 Z 或時區位移的 ISO 時間戳才換算成台北日期。 */
+function validDateParts(y, m, d){
+  y = Number(y); m = Number(m); d = Number(d);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  var dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return {y: y, m: m, d: d};
+}
+function taipeiPartsFromTime(ms){
+  var dt = new Date(ms + 8 * 60 * 60 * 1000); /* 台北 UTC+8、無日光節約 */
+  return validDateParts(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+function parseDateParts(value){
+  if (value == null || value === "") return null;
+  if (value instanceof Date) return isNaN(value) ? null : taipeiPartsFromTime(value.getTime());
+  var str = String(value).trim();
+  if (!str) return null;
+  var m;
+  /* yyyy-MM-dd / yyyy/MM/dd（純日期，直接取年月日） */
+  m = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
+  if (m) return validDateParts(m[1], m[2], m[3]);
+  /* yyyy-MM-ddTHH:mm:ss（ISO）；帶 Z/位移者換算台北日期，無時區者取寫明的日期 */
+  m = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i);
+  if (m){
+    if (m[7]){
+      var t = Date.parse(str.replace(" ", "T"));
+      if (!isNaN(t)) return taipeiPartsFromTime(t);
+    }
+    return validDateParts(m[1], m[2], m[3]);
+  }
+  /* 2026年12月14日 */
+  m = str.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日/);
+  if (m) return validDateParts(m[1], m[2], m[3]);
+  /* JS Date 字串：Mon Dec 14 2026 08:00:00 GMT+0800 (台北標準時間)
+     直接取寫明的月/日/年（本地日期），不受瀏覽器時區影響 */
+  var months = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  m = str.match(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/i);
+  if (m) return validDateParts(m[3], months[m[1].slice(0, 3).toLowerCase()], m[2]);
+  /* M/D/YYYY */
+  m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return validDateParts(m[3], m[1], m[2]);
+  /* 其他可解析格式：以台北日期為準 */
+  var parsed = Date.parse(str);
+  return isNaN(parsed) ? null : taipeiPartsFromTime(parsed);
+}
+/* 正規化成 yyyy-MM-dd（input[type=date]、排序、月份歸屬都用這個）；解析不了回空字串 */
+function normalizeDateStr(value){
+  var p = parseDateParts(value);
+  return p ? p.y + "-" + pad2(p.m) + "-" + pad2(p.d) : "";
+}
+function normalizeMonthStr(value){
+  var str = String(value == null ? "" : value).trim();
+  if (/^\d{4}-\d{2}$/.test(str)) return str;
+  var d = normalizeDateStr(str);
+  return d ? d.slice(0, 7) : str;
+}
+/* 易讀顯示：同年「12/14（週一）」，跨年「2026/12/14（週一）」 */
+function formatDisplayDate(value){
+  var p = parseDateParts(value);
+  if (!p) return String(value == null ? "" : value).trim();
+  var weekdays = ["日","一","二","三","四","五","六"];
+  var wd = weekdays[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()];
+  var md = p.m + "/" + p.d + "（週" + wd + "）";
+  return p.y === new Date().getFullYear() ? md : p.y + "/" + md;
+}
 var toastTimer = null;
 function toast(text, isErr){
   var t = $("toast");
@@ -700,14 +771,25 @@ function normalizeState(data){
   var records = Array.isArray(data.records) ? data.records : [];
   records.forEach(function(r){
     if (!r || typeof r !== "object") return;
+    var nd = normalizeDateStr(r.date);
+    if (nd) r.date = nd;
     if (typeof r.photo !== "string") r.photo = r.photo || "";
     /* 舊資料沒有 receiptPhoto，補空字串相容 */
     if (typeof r.receiptPhoto !== "string") r.receiptPhoto = r.receiptPhoto || "";
   });
+  var cards = Array.isArray(data.cards) ? data.cards : [];
+  cards.forEach(function(c){
+    if (!c || typeof c !== "object") return;
+    c.month = normalizeMonthStr(c.month);
+    var due = normalizeDateStr(c.dueDate);
+    if (due) c.dueDate = due;
+    var paid = normalizeDateStr(c.paidDate);
+    if (paid) c.paidDate = paid;
+  });
   return {
     records: records,
     settings: normalizeSettings(data.settings),
-    cards: Array.isArray(data.cards) ? data.cards : [],
+    cards: cards,
     recurring: Array.isArray(data.recurring) ? data.recurring : []
   };
 }
@@ -932,14 +1014,16 @@ var top5Only = false;
 function catsFor(type){
   return type === "income" ? state.settings.incomeCategories : state.settings.expenseCategories;
 }
+function compareRecordDateDesc(a, b){
+  var da = normalizeDateStr(a.date), db = normalizeDateStr(b.date);
+  if (da !== db) return da < db ? 1 : -1;
+  return String(b.createdAt || "") < String(a.createdAt || "") ? -1 : 1;
+}
 function sortedRecords(){
-  return state.records.slice().sort(function(a, b){
-    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-    return String(b.createdAt || "") < String(a.createdAt || "") ? -1 : 1;
-  });
+  return state.records.slice().sort(compareRecordDateDesc);
 }
 function recordsInMonth(ym){
-  return state.records.filter(function(r){ return String(r.date || "").slice(0, 7) === ym; });
+  return state.records.filter(function(r){ return normalizeDateStr(r.date).slice(0, 7) === ym; });
 }
 function sumType(list, type){
   return list.reduce(function(s, r){
@@ -1044,7 +1128,7 @@ function startEditRecord(id){
   formReceiptPhotoIsNew = false;
   renderFormOptions();
   $("amountInput").value = r.amount || "";
-  $("dateInput").value = r.date || todayStr();
+  $("dateInput").value = normalizeDateStr(r.date) || todayStr();
   $("noteInput").value = r.note || "";
   $("offsetSelect").value = r.offsetCategory || "";
   $("cancelEditBtn").style.display = "block";
@@ -1091,7 +1175,7 @@ function readBlob(blob, resolve, reject){
 /* ================= 紀錄列 ================= */
 function recordRowHtml(r){
   var title = esc(r.category || "") + (r.item ? "・" + esc(r.item) : "");
-  var meta = [r.date, r.payment, r.note].filter(Boolean).map(esc).join("　");
+  var meta = [formatDisplayDate(r.date), r.payment, r.note].filter(Boolean).map(esc).join("　");
   if (r.type === "income" && r.offsetCategory) meta += (meta ? "　" : "") + "沖銷「" + esc(r.offsetCategory) + "」";
   var avatar = '<div class="avatar">' + esc(String(r.category || "帳").slice(0, 2)) + "</div>";
   /* 照片／收據縮圖獨立一行並排，不擠壓文字；點縮圖放大 */
@@ -1211,7 +1295,7 @@ function renderMonth(){
 
   /* 收入明細 */
   var incomes = list.filter(function(r){ return r.type === "income"; })
-    .sort(function(a, b){ return a.date < b.date ? 1 : -1; });
+    .sort(compareRecordDateDesc);
   $("monthIncomeList").innerHTML = incomes.length
     ? incomes.map(recordRowHtml).join("")
     : '<div class="empty">這個月還沒有收入紀錄。</div>';
@@ -1235,13 +1319,11 @@ function renderMonth(){
 }
 function renderMonthRecords(){
   var q = ($("monthSearch").value || "").trim().toLowerCase();
-  var list = recordsInMonth(viewMonth).sort(function(a, b){
-    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-    return String(b.createdAt || "") < String(a.createdAt || "") ? -1 : 1;
-  });
+  var list = recordsInMonth(viewMonth).sort(compareRecordDateDesc);
   if (q){
     list = list.filter(function(r){
-      var hay = [r.category, r.item, r.note, r.payment, String(r.amount)].join(" ").toLowerCase();
+      var hay = [r.category, r.item, r.note, r.payment, String(r.amount),
+        normalizeDateStr(r.date), formatDisplayDate(r.date)].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
     });
   }
@@ -1254,7 +1336,7 @@ function renderMonthRecords(){
 function renderYear(){
   $("yearInput").value = viewYear;
   var yearList = state.records.filter(function(r){
-    return String(r.date || "").slice(0, 4) === String(viewYear);
+    return normalizeDateStr(r.date).slice(0, 4) === String(viewYear);
   });
   var expense = sumType(yearList, "expense");
   var income = sumType(yearList, "income");
@@ -1340,7 +1422,7 @@ function cardEntry(month, card){
 function cardRecorded(month, card){
   return state.records.reduce(function(s, r){
     return s + (r.type === "expense" && r.payment === card &&
-      String(r.date || "").slice(0, 7) === month ? (Number(r.amount) || 0) : 0);
+      normalizeDateStr(r.date).slice(0, 7) === month ? (Number(r.amount) || 0) : 0);
   }, 0);
 }
 function renderCards(){
@@ -1361,7 +1443,7 @@ function renderCards(){
       else diffHtml = '<span class="k">差額</span><span class="v pos">NT$0，對帳完成</span>';
       return '<div style="border:1px solid var(--line);border-radius:15px;padding:15px;margin:12px 0">' +
         '<div class="row-between"><strong style="font-size:16.5px">' + esc(card) + "</strong>" +
-        (entry.paidDate ? '<span class="tag">已繳 ' + esc(entry.paidDate) + "</span>" : "") + "</div>" +
+        (entry.paidDate ? '<span class="tag">已繳 ' + esc(formatDisplayDate(entry.paidDate)) + "</span>" : "") + "</div>" +
         '<div class="kv"><span class="k">記帳金額</span><span class="v">' + money(recorded) + "</span></div>" +
         '<div class="kv">' + diffHtml + "</div>" +
         '<div class="grid2">' +
@@ -1369,9 +1451,9 @@ function renderCards(){
           '<input type="number" min="0" step="1" inputmode="decimal" id="bill_' + idx + '" value="' +
           (hasBill ? esc(entry.billAmount) : "") + '" placeholder="照帳單填"></div>' +
           '<div><label class="flabel">繳款日</label>' +
-          '<input type="date" id="due_' + idx + '" value="' + esc(entry.dueDate || "") + '"></div>' +
+          '<input type="date" id="due_' + idx + '" value="' + esc(normalizeDateStr(entry.dueDate)) + '"></div>' +
           '<div><label class="flabel">已繳日期</label>' +
-          '<input type="date" id="paid_' + idx + '" value="' + esc(entry.paidDate || "") + '"></div>' +
+          '<input type="date" id="paid_' + idx + '" value="' + esc(normalizeDateStr(entry.paidDate)) + '"></div>' +
         "</div>" +
         '<div style="height:12px"></div>' +
         '<button type="button" class="btn ghost small" data-card-save="' + idx + '">儲存對帳</button>' +
@@ -1384,11 +1466,11 @@ function renderCards(){
   var years = {};
   years[new Date().getFullYear()] = true;
   state.records.forEach(function(r){
-    var y = String(r.date || "").slice(0, 4);
+    var y = normalizeDateStr(r.date).slice(0, 4);
     if (/^\d{4}$/.test(y)) years[y] = true;
   });
   state.cards.forEach(function(c){
-    var y = String(c.month || "").slice(0, 4);
+    var y = normalizeMonthStr(c.month).slice(0, 4);
     if (/^\d{4}$/.test(y)) years[y] = true;
   });
   var yearList = Object.keys(years).sort().reverse();
@@ -1605,7 +1687,7 @@ document.addEventListener("click", function(e){
     var id = delBtn.getAttribute("data-del");
     var r = state.records.filter(function(x){ return x.id === id; })[0];
     askConfirm("刪除這筆紀錄？",
-      (r ? r.date + "　" + r.category + (r.item ? "・" + r.item : "") + "　" + money(r.amount) : "") +
+      (r ? formatDisplayDate(r.date) + "　" + r.category + (r.item ? "・" + r.item : "") + "　" + money(r.amount) : "") +
       "，刪除後無法復原。",
       function(){
         state.records = state.records.filter(function(x){ return x.id !== id; });
@@ -1956,7 +2038,7 @@ $("exportCsvBtn").addEventListener("click", function(){
     return v && v.indexOf("data:") === 0 ? "（本機" + label + "）" : (v || "");
   }
   sortedRecords().slice().reverse().forEach(function(r){
-    rows.push([r.date, r.type === "income" ? "收入" : "支出", r.amount, r.category, r.item,
+    rows.push([normalizeDateStr(r.date) || r.date, r.type === "income" ? "收入" : "支出", r.amount, r.category, r.item,
       r.payment, r.note, r.offsetCategory || "",
       csvImage(r.photo, "照片"), csvImage(r.receiptPhoto, "收據")]);
   });
