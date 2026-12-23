@@ -154,6 +154,29 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);outline:none;b
 .rec .acts{display:flex;gap:4px;flex:none}
 .mini-btn{border:none;background:transparent;color:var(--muted);font-size:13px;font-weight:700;padding:8px 7px;min-height:38px;border-radius:9px}
 .mini-btn.del{color:var(--red)}
+/* 紀錄列：點整列展開詳細備註 */
+.rec-expandable{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rec-side{display:flex;flex-direction:column;align-items:center;gap:1px;flex:none}
+.rec-toggle{
+  flex:none;border:none;background:transparent;color:var(--green-dark);font-size:12px;font-weight:800;
+  padding:3px 0;min-height:0;display:inline-flex;align-items:center;gap:1px;border-radius:8px;
+}
+.rec-toggle svg{width:14px;height:14px;transition:transform .2s}
+.rec.expanded .rec-toggle svg{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.rec-toggle svg{transition:none}}
+.rec-detail{
+  flex-basis:100%;background:var(--bg2);border-radius:12px;padding:12px 14px 12px 56px;
+}
+@media(max-width:560px){.rec-detail{padding:12px 14px}}
+.rec-detail[hidden]{display:none}
+.rec-detail .d-label{font-size:12px;font-weight:800;color:var(--muted)}
+.rec-detail .d-note{
+  margin:3px 0 12px;font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.rec-detail .d-note .none{color:var(--muted)}
+.rec-detail .d-grid{display:flex;flex-wrap:wrap;gap:8px 32px;margin:0}
+.rec-detail .d-grid dt{font-size:12px;font-weight:800;color:var(--muted)}
+.rec-detail .d-grid dd{margin:2px 0 0;font-size:14.5px;font-weight:700;overflow-wrap:anywhere}
 .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14px;line-height:1.7}
 /* month summary */
 .month-nav{display:flex;align-items:center;gap:10px}
@@ -1231,10 +1254,26 @@ function readBlob(blob, resolve, reject){
 }
 
 /* ================= 紀錄列 ================= */
+var recRowSeq = 0;
 function recordRowHtml(r){
   var title = esc(r.category || "") + (r.item ? "・" + esc(r.item) : "");
   var meta = [formatDisplayDate(r.date), r.payment, r.note].filter(Boolean).map(esc).join("　");
   if (r.type === "income" && r.offsetCategory) meta += (meta ? "　" : "") + "沖銷「" + esc(r.offsetCategory) + "」";
+  /* 詳細區：完整備註（不截斷、可換行）、完整日期、付款方式，收入含沖銷類別 */
+  var nd = normalizeDateStr(r.date);
+  var detailDate = nd
+    ? (Number(nd.slice(0, 4)) === new Date().getFullYear() ? nd.slice(0, 4) + "/" : "") + formatDisplayDate(r.date)
+    : formatDisplayDate(r.date);
+  var detailId = "rec-detail-" + (++recRowSeq);
+  var detail = '<div class="rec-detail" id="' + detailId + '" hidden>' +
+    '<div class="d-label">備註</div>' +
+    '<p class="d-note">' + (r.note ? esc(r.note) : '<span class="none">（無備註）</span>') + "</p>" +
+    '<dl class="d-grid">' +
+      "<div><dt>日期</dt><dd>" + esc(detailDate || "—") + "</dd></div>" +
+      "<div><dt>付款方式</dt><dd>" + esc(r.payment || "未填") + "</dd></div>" +
+      (r.type === "income" && r.offsetCategory
+        ? "<div><dt>沖銷類別</dt><dd>" + esc(r.offsetCategory) + "</dd></div>" : "") +
+    "</dl></div>";
   var avatar = '<div class="avatar">' + esc(String(r.category || "帳").slice(0, 2)) + "</div>";
   /* 照片／收據縮圖獨立一行並排，不擠壓文字；點縮圖放大 */
   var thumbs = "";
@@ -1256,13 +1295,17 @@ function recordRowHtml(r){
   }
   var photosRow = thumbs ? '<div class="rec-photos">' + thumbs + "</div>" : "";
   var sign = r.type === "income" ? "+" : "−";
-  return '<div class="rec">' + avatar +
+  return '<div class="rec rec-expandable"><div class="rec-side">' + avatar +
+      '<button type="button" class="rec-toggle" aria-expanded="false" aria-controls="' + detailId + '" ' +
+        'aria-label="展開或收合詳細備註">詳細' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' +
+      "</button></div>" +
     '<div class="main"><div class="t1">' + title + '</div><div class="t2">' + meta + "</div></div>" +
     '<div class="amt' + (r.type === "income" ? " income" : "") + '">' + sign + money(r.amount).replace("NT$", "NT$") + "</div>" +
     '<div class="acts">' +
       '<button type="button" class="mini-btn" data-edit="' + esc(r.id) + '">編輯</button>' +
       '<button type="button" class="mini-btn del" data-del="' + esc(r.id) + '">刪除</button>' +
-    "</div>" + photosRow + "</div>";
+    "</div>" + detail + photosRow + "</div>";
 }
 function renderRecent(){
   var list = sortedRecords().slice(0, 10);
@@ -1852,6 +1895,22 @@ document.addEventListener("click", function(e){
     renderCards();
     toast("已儲存「" + card + "」" + cardMonth + " 對帳");
     dispatch("saveCard", entry);
+    return;
+  }
+  /* 點整列展開／收合詳細備註；編輯、刪除、照片、收據 PDF 已在上方處理並 return，
+     這裡再擋一次其他連結與表單元件，維持原行為 */
+  var recRow = e.target.closest(".rec-expandable");
+  if (recRow){
+    if (e.target.closest("a,input,select,textarea,label")) return;
+    var otherBtn = e.target.closest("button");
+    if (otherBtn && !otherBtn.classList.contains("rec-toggle")) return;
+    var detailEl = recRow.querySelector(".rec-detail");
+    var toggleBtn = recRow.querySelector(".rec-toggle");
+    if (!detailEl || !toggleBtn) return;
+    var opening = detailEl.hidden;
+    detailEl.hidden = !opening;
+    recRow.classList.toggle("expanded", opening);
+    toggleBtn.setAttribute("aria-expanded", opening ? "true" : "false");
   }
 });
 $("lightboxClose").addEventListener("click", function(){ $("lightbox").classList.remove("open"); });
