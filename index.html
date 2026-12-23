@@ -120,6 +120,17 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);outline:none;b
 }
 .file-btn svg{width:19px;height:19px}
 .file-btn input{display:none}
+.pdf-preview{
+  display:none;align-items:center;gap:8px;border:1.5px solid #e5b8b0;background:#fdf1ef;
+  border-radius:12px;padding:10px 14px;font-weight:800;color:#a93226;min-height:44px;text-align:left;
+}
+.pdf-preview.show{display:inline-flex}
+.pdf-preview .pdf-badge{background:#c0392b;color:#fff;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:900;letter-spacing:.5px}
+.rec-pdf{
+  display:inline-flex;align-items:center;gap:8px;border:1.5px solid #e5b8b0;background:#fdf1ef;
+  border-radius:12px;padding:9px 13px;font-weight:800;color:#a93226;text-decoration:none;min-height:44px;font-size:14px;
+}
+.rec-pdf .pdf-badge{background:#c0392b;color:#fff;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:900;letter-spacing:.5px}
 /* records */
 .rec{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid #eef4ec;flex-wrap:wrap}
 .rec:last-child{border-bottom:none}
@@ -326,16 +337,17 @@ nav.bottom{
           <label class="flabel">收據（選填）</label>
           <div class="photo-box">
             <img class="photo-thumb" id="receiptPreview" alt="收據預覽，點一下放大" data-photo-preview="收據">
+            <button type="button" class="pdf-preview" id="receiptPdfPreview"><span class="pdf-badge">PDF</span><span>PDF 收據・點一下開啟</span></button>
             <label class="file-btn">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              <span id="receiptBtnText">拍照或選收據</span>
-              <input type="file" id="receiptInput" accept="image/*">
+              <span id="receiptBtnText">拍照、選圖片或 PDF</span>
+              <input type="file" id="receiptInput" accept="image/*,application/pdf,.pdf">
             </label>
             <button type="button" class="btn plain small" id="receiptRemove" style="display:none">移除收據</button>
           </div>
         </div>
       </div>
-      <p class="hint">照片與收據各可放一張，互不影響。圖片會先壓縮（優先 WebP、最長邊 1280px）再儲存；同步模式下會上傳到你的 Google 雲端。</p>
+      <p class="hint">照片與收據各可放一份，互不影響；收據可放圖片或 PDF（PDF 上限 10MB）。圖片會先壓縮（優先 WebP、最長邊 1280px）再儲存；同步模式下會上傳到你的 Google 雲端，檔名依日期時間重新命名。</p>
 
       <div style="height:16px"></div>
       <button type="button" class="btn block" id="submitBtn">新增支出</button>
@@ -1096,11 +1108,57 @@ function renderOnePreview(imgId, removeId, btnTextId, value, emptyText, changeTe
     $(btnTextId).textContent = emptyText;
   }
 }
+/* 收據 PDF 判斷：本機 dataUrl，或後端上傳後回傳的 Drive view 連結
+   （圖片仍是 thumbnail 連結，不會命中） */
+function isPdfReceipt(value){
+  if (!value) return false;
+  var v = String(value);
+  return v.indexOf("data:application/pdf") === 0 ||
+    v.indexOf("drive.google.com/file/d/") >= 0;
+}
+function dataUrlToBlob(dataUrl){
+  var comma = dataUrl.indexOf(",");
+  var meta = comma >= 0 ? dataUrl.slice(0, comma) : "";
+  var mimeMatch = meta.match(/^data:([^;,]+)/);
+  var mime = mimeMatch ? mimeMatch[1] : "application/pdf";
+  var base64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
+  var binary = atob(base64);
+  var bytes = new Uint8Array(binary.length);
+  for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], {type: mime});
+}
+/* 開啟 PDF：Drive 連結直接開新分頁；dataUrl 先轉 Blob object URL，
+   避免瀏覽器擋 data: 網址，開完延遲釋放 */
+function openPdfReceipt(value){
+  if (!value) return;
+  if (String(value).indexOf("data:") === 0){
+    try {
+      var url = URL.createObjectURL(dataUrlToBlob(String(value)));
+      window.open(url, "_blank", "noopener");
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+    } catch(e){
+      toast("PDF 開啟失敗，請重新附上一次", true);
+    }
+  } else {
+    window.open(value, "_blank", "noopener");
+  }
+}
 function renderPhotoPreview(){
   renderOnePreview("photoPreview", "photoRemove", "photoBtnText",
     formPhoto, "拍照或選照片", "更換照片");
-  renderOnePreview("receiptPreview", "receiptRemove", "receiptBtnText",
-    formReceiptPhoto, "拍照或選收據", "更換收據");
+  var pdfBtn = $("receiptPdfPreview");
+  if (formReceiptPhoto && isPdfReceipt(formReceiptPhoto)){
+    var img = $("receiptPreview");
+    img.removeAttribute("src");
+    img.classList.remove("show");
+    pdfBtn.classList.add("show");
+    $("receiptRemove").style.display = "inline-flex";
+    $("receiptBtnText").textContent = "更換收據";
+  } else {
+    pdfBtn.classList.remove("show");
+    renderOnePreview("receiptPreview", "receiptRemove", "receiptBtnText",
+      formReceiptPhoto, "拍照、選圖片或 PDF", "更換收據");
+  }
 }
 function resetForm(keepType){
   editingId = null;
@@ -1184,7 +1242,15 @@ function recordRowHtml(r){
     thumbs += '<figure class="rec-photo"><img src="' + esc(r.photo) + '" alt="照片縮圖，點一下放大" ' +
       'data-photo="' + esc(r.photo) + '" data-photo-label="照片"><figcaption>照片</figcaption></figure>';
   }
-  if (r.receiptPhoto){
+  if (r.receiptPhoto && isPdfReceipt(r.receiptPhoto)){
+    if (String(r.receiptPhoto).indexOf("data:") === 0){
+      thumbs += '<figure class="rec-photo"><button type="button" class="rec-pdf" data-pdf-record="' + esc(r.id) + '">' +
+        '<span class="pdf-badge">PDF</span><span>收據 PDF</span></button><figcaption>收據</figcaption></figure>';
+    } else {
+      thumbs += '<figure class="rec-photo"><a class="rec-pdf" href="' + esc(r.receiptPhoto) + '" target="_blank" rel="noopener">' +
+        '<span class="pdf-badge">PDF</span><span>收據 PDF</span></a><figcaption>收據</figcaption></figure>';
+    }
+  } else if (r.receiptPhoto){
     thumbs += '<figure class="rec-photo"><img src="' + esc(r.receiptPhoto) + '" alt="收據縮圖，點一下放大" ' +
       'data-photo="' + esc(r.receiptPhoto) + '" data-photo-label="收據"><figcaption>收據</figcaption></figure>';
   }
@@ -1584,11 +1650,40 @@ $("paymentChips").addEventListener("click", function(e){
   formPayment = btn.getAttribute("data-pay");
   renderFormOptions();
 });
-function bindImageField(inputId, removeId, label, setValue, clearValue){
+function bindImageField(inputId, removeId, label, setValue, clearValue, allowPdf){
   $(inputId).addEventListener("change", function(e){
     var file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    var isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
+    if (isPdf){
+      if (!allowPdf){
+        toast(label + "只接受圖片，PDF 請放到收據欄", true);
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024){
+        toast("PDF 超過 10MB，請先壓縮或改用圖片", true);
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function(){
+        var dataUrl = String(reader.result || "");
+        /* 檔名是 .pdf 但瀏覽器沒給 MIME 時，正規化成 application/pdf */
+        dataUrl = dataUrl.replace(/^data:[^;,]*/, "data:application/pdf");
+        setValue(dataUrl);
+        renderPhotoPreview();
+        toast(label + " PDF 已附上，送出時會一併儲存");
+      };
+      reader.onerror = function(){ toast(label + " PDF 讀取失敗", true); };
+      reader.readAsDataURL(file);
+      return;
+    }
+    var isImage = (file.type && file.type.indexOf("image/") === 0) ||
+      /\.(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/i.test(file.name || "");
+    if (!isImage){
+      toast(allowPdf ? "收據只接受圖片或 PDF" : label + "只接受圖片", true);
+      return;
+    }
     toast(label + "壓縮中…");
     compressPhoto(file).then(function(dataUrl){
       setValue(dataUrl);
@@ -1605,10 +1700,13 @@ function bindImageField(inputId, removeId, label, setValue, clearValue){
 }
 bindImageField("photoInput", "photoRemove", "照片",
   function(v){ formPhoto = v; formPhotoIsNew = true; },
-  function(){ formPhoto = ""; formPhotoIsNew = false; });
+  function(){ formPhoto = ""; formPhotoIsNew = false; }, false);
 bindImageField("receiptInput", "receiptRemove", "收據",
   function(v){ formReceiptPhoto = v; formReceiptPhotoIsNew = true; },
-  function(){ formReceiptPhoto = ""; formReceiptPhotoIsNew = false; });
+  function(){ formReceiptPhoto = ""; formReceiptPhotoIsNew = false; }, true);
+$("receiptPdfPreview").addEventListener("click", function(){
+  openPdfReceipt(formReceiptPhoto);
+});
 $("cancelEditBtn").addEventListener("click", function(){ resetForm(true); });
 
 $("submitBtn").addEventListener("click", function(){
@@ -1673,6 +1771,12 @@ document.addEventListener("click", function(e){
   var preview = e.target.closest("[data-photo-preview]");
   if (preview && preview.classList.contains("show")){
     openLightbox(preview.src, preview.getAttribute("data-photo-preview"));
+    return;
+  }
+  var pdfBtn = e.target.closest("[data-pdf-record]");
+  if (pdfBtn){
+    var pdfRecord = state.records.filter(function(x){ return x.id === pdfBtn.getAttribute("data-pdf-record"); })[0];
+    if (pdfRecord) openPdfReceipt(pdfRecord.receiptPhoto);
     return;
   }
   var img = e.target.closest("[data-photo]");

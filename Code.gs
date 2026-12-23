@@ -154,17 +154,24 @@ function saveCard_(c) {
 }
 
 function uploadPhoto_(dataUrl) {
-  const m = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl || '');
-  if (!m) throw new Error('照片格式不正確');
-  const ext = m[1] === 'image/webp' ? 'webp' : (m[1] === 'image/png' ? 'png' : 'jpg');
+  // 照片欄與收據欄共用：接受圖片；收據欄另外接受 PDF（原檔上傳，不壓縮）。
+  const m = /^data:(image\/[a-zA-Z0-9.+-]+|application\/pdf);base64,(.+)$/.exec(dataUrl || '');
+  if (!m) throw new Error('檔案格式不正確，只接受圖片或 PDF');
+  const isPdf = m[1] === 'application/pdf';
+  // base64 長度約為原檔的 4/3；PDF 上限 10MB（前端也會先擋）。
+  if (isPdf && m[2].length > 14 * 1024 * 1024) throw new Error('PDF 超過 10MB，請先壓縮或改用圖片');
+  const ext = isPdf ? 'pdf' : (m[1] === 'image/webp' ? 'webp' : (m[1] === 'image/png' ? 'png' : 'jpg'));
   const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1],
     'receipt-' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss') + '.' + ext);
   const folders = DriveApp.getFoldersByName('我的記帳收據照片');
   const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('我的記帳收據照片');
   const file = folder.createFile(blob);
-  // 讓記帳網頁能顯示縮圖：知道連結的人可檢視這張照片（連結不會公開列出）。
+  // 讓記帳網頁能顯示縮圖／開啟 PDF：知道連結的人可檢視（連結不會公開列出）。
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200';
+  // PDF 回傳開啟原檔的連結；圖片回傳縮圖連結。
+  return isPdf
+    ? 'https://drive.google.com/file/d/' + file.getId() + '/view'
+    : 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200';
 }
 
 function json_(obj) {
